@@ -144,6 +144,10 @@ spec:
                   fieldPath: spec.nodeName
             - name: CSI_ENDPOINT
               value: unix:///csi/csi.sock
+            {{- if .Values.node.cache.enabled }}
+            - name: XDG_CACHE_HOME
+              value: {{ .Values.node.cache.mountPath | quote }}
+            {{- end }}
             {{- if and .Values.node.rc.enabled (not .Values.node.rc.noAuth) }}
             - name: RC_USERNAME
               {{- if .Values.node.rc.basicAuth.existingSecret }}

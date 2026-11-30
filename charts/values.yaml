@@ -275,6 +275,8 @@ node:
   # This allows mounting a host path for the rclone cache directory, useful for:
   # - Using faster local storage for cache (e.g., SSD, NVMe)
   # - Mounting dedicated disks
+  # When enabled, XDG_CACHE_HOME is set to mountPath, so rclone keeps its VFS cache in
+  # <mountPath>/rclone. A volume that sets cache_dir (or the cache-dir mount option) overrides it.
   cache:
     enabled: false
     hostPath: ""  # Required when enabled (e.g., "/mnt/rclone-cache")
