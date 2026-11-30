@@ -330,6 +330,33 @@ The rcloneplugin binary directly supports many rclone mount flags as command-lin
 **Complete Flag Reference:**
 For the complete list of all supported flags and their descriptions, see the [official rclone mount documentation](https://rclone.org/commands/rclone_mount/).
 
+#### Pods with user namespaces (`hostUsers: false`)
+A pod that sets `hostUsers: false` gets id-mapped volume mounts. rclone's default mount implementation does not support them, so the container fails to start:
+
+```
+failed to set MOUNT_ATTR_IDMAP on .../volumes/kubernetes.io~csi/<pv>/mount: invalid argument
+```
+
+Select rclone's `mount2` implementation and allow id-mapped mounts (needs Linux 6.12 or newer):
+
+```yaml
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: rclone
+provisioner: rclone.csi.veloxpack.io
+mountOptions:
+  - mount_type=mount2
+  - allow_idmap=true
+```
+
+The same two options work in a PersistentVolume's `mountOptions`. Pods without user namespaces can use such volumes as well.
+
+`mount2` turns on `default_permissions`, so the kernel enforces the file modes rclone presents: `0755` for directories and `0644` for files, with the pod's `fsGroup` as owner and group. Therefore:
+
+- Set `fsGroup` to the same id as `runAsUser`. With a different `fsGroup` the pod can read the volume but not write to it.
+- A pod without `fsGroup` fails to start (`stat .../mount: permission denied`).
+
 ### Troubleshooting Parameters
 
 #### Common Issues
