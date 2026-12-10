@@ -307,24 +307,30 @@ func (c *csiRcloneCollector) collectVFSMetrics(ch chan<- prometheus.Metric) {
 		return
 	}
 
-	c.nodeServer.mu.RLock()
-	defer c.nodeServer.mu.RUnlock()
+	// Work on a snapshot of the mount table and do not hold ns.mu while collecting.
+	// The health check reads every mount point (ReadDir, slow on large remotes) and
+	// takes ns.mu.RLock itself through getMountContext; sending on ch can block too.
+	// Holding the read lock across all that deadlocked the node plugin: a
+	// NodePublishVolume finishing meanwhile waits in setMountContext (Lock), the
+	// nested RLock queues behind that writer, and every later mount on the node
+	// hangs ("An operation with the given Volume ID ... already exists").
+	mounts := c.nodeServer.snapshotMountContexts()
 
 	// Aggregate metrics by volume_id
-	volumeStats := c.aggregateVolumeStats()
+	volumeStats := c.aggregateVolumeStats(mounts)
 
 	// Emit aggregated VFS metrics
 	c.emitVolumeMetrics(ch, volumeStats)
 
 	// Emit mount health metrics
-	c.collectMountHealthMetrics(ch)
+	c.collectMountHealthMetrics(ch, mounts)
 }
 
 // aggregateVolumeStats aggregates VFS statistics across all mount points by volume ID
-func (c *csiRcloneCollector) aggregateVolumeStats() map[string]*volumeMetrics {
+func (c *csiRcloneCollector) aggregateVolumeStats(mounts map[string]*mountContext) map[string]*volumeMetrics {
 	volumeStats := make(map[string]*volumeMetrics)
 
-	for targetPath, mc := range c.nodeServer.mountContext {
+	for targetPath, mc := range mounts {
 		if mc == nil || mc.mountPoint == nil || mc.mountPoint.VFS == nil {
 			continue
 		}
@@ -438,8 +444,8 @@ func (c *csiRcloneCollector) emitSingleVolumeMetrics(ch chan<- prometheus.Metric
 }
 
 // collectMountHealthMetrics emits mount health status for each mount point
-func (c *csiRcloneCollector) collectMountHealthMetrics(ch chan<- prometheus.Metric) {
-	for targetPath, mc := range c.nodeServer.mountContext {
+func (c *csiRcloneCollector) collectMountHealthMetrics(ch chan<- prometheus.Metric, mounts map[string]*mountContext) {
+	for targetPath, mc := range mounts {
 		if mc == nil || mc.mountPoint == nil {
 			continue
 		}

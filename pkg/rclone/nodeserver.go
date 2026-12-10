@@ -121,6 +121,18 @@ func (ns *NodeServer) getMountContext(targetPath string) *mountContext {
 	return nil
 }
 
+// snapshotMountContexts returns a copy of the mount table. Callers that do slow work per
+// mount (filesystem I/O, sending metrics) use it so they never hold ns.mu meanwhile.
+func (ns *NodeServer) snapshotMountContexts() map[string]*mountContext {
+	ns.mu.RLock()
+	defer ns.mu.RUnlock()
+	mounts := make(map[string]*mountContext, len(ns.mountContext))
+	for targetPath, mc := range ns.mountContext {
+		mounts[targetPath] = mc
+	}
+	return mounts
+}
+
 // setMountContext stores mount context for a given target path
 func (ns *NodeServer) setMountContext(targetPath string, mc *mountContext) {
 	ns.mu.Lock()
